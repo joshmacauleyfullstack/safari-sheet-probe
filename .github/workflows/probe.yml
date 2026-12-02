@@ -21,8 +21,8 @@ jobs:
     timeout-minutes: 75
     env:
       DEVICE: ${{ inputs.device || 'iPhone 17' }}
-      LAYOUTS: ${{ inputs.layouts || 'Bottom,Compact' }}
-      PAGES: ${{ inputs.pages }}
+      LAYOUTS: ${{ inputs.layouts || 'Bottom' }}
+      PAGES: ${{ github.event_name == 'push' && 'sbsa' || inputs.pages }}
       OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +38,7 @@ jobs:
           xcrun simctl list runtimes
 
       - name: Boot simulator
+        timeout-minutes: 10
         run: |
           RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "
           import json, sys
@@ -53,19 +54,29 @@ jobs:
           echo "Booted $DEVICE on $RUNTIME ($UDID)"
 
       - name: Install Appium
+        timeout-minutes: 10
         run: |
           npm install -g appium@3
           appium driver install xcuitest
           appium --version
           appium driver list --installed
 
+      - name: Build WebDriverAgent
+        timeout-minutes: 15
+        run: appium driver run xcuitest build-wda 2>&1 | tail -60
+
       - name: Run probe
+        timeout-minutes: 45
         run: |
           mkdir -p "$OUT"
           (cd site && python3 -m http.server 8080 > "$OUT/http.log" 2>&1 &)
-          appium --log "$OUT/appium.log" --log-level info > /dev/null 2>&1 &
+          appium --log "$OUT/appium.log" --log-level info --log-timestamp > /dev/null 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
           node run.mjs
+
+      - name: Appium log tail
+        if: always()
+        run: tail -150 "$OUT/appium.log" || true
 
       - name: Upload evidence
         if: always()

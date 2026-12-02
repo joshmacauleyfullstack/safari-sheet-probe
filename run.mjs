@@ -23,11 +23,12 @@ function note(...a) {
   logLines.push(line);
 }
 
-async function http(method, p, body) {
+async function http(method, p, body, timeoutMs = 90000) {
   const res = await fetch(APPIUM + p, {
     method,
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${String(j?.value?.message || JSON.stringify(j)).slice(0, 400)}`);
@@ -84,7 +85,7 @@ function shot(name) {
 }
 async function source(name) {
   try {
-    fs.writeFileSync(path.join(OUT, `${name}.xml`), await http('GET', s('/source')));
+    fs.writeFileSync(path.join(OUT, `${name}.xml`), await http('GET', s('/source'), undefined, 60000));
     return `${name}.xml`;
   } catch (e) {
     note('source failed', e.message);
@@ -214,13 +215,14 @@ async function pass(id, page, label) {
   const date = await firstHittable(DATE_PRED, 45000);
   await sleep(3000);
   r.loadedShot = shot(`${id}-1-loaded`);
-  await source(`${id}-1-loaded`);
+  note(`${id} loaded; date field ${date ? 'found' : 'missing'}`);
   r.chromeLoaded = await safariChrome();
   const cookieAccept = (await find(`type == 'XCUIElementTypeButton' AND label == 'Accept'`))[0];
   r.cookieBanner = cookieAccept ? await describe(cookieAccept) : null;
   if (!date) throw new Error('date field not found');
   r.dateField = await describe(date);
   await click(date);
+  note(`${id} tapped date field`);
   await sleep(2500);
   r.openShot = shot(`${id}-2-picker-open`);
   await source(`${id}-2-picker-open`);
@@ -262,7 +264,10 @@ async function scenario(layout, page) {
     const stop = record(`${id}-p${n}`);
     let out;
     try {
-      out = await pass(`${id}-p${n}`, page, label);
+      out = await Promise.race([
+        pass(`${id}-p${n}`, page, label),
+        sleep(360000).then(() => { throw new Error('scenario pass timed out after 6 min'); }),
+      ]);
       res.passes.push(out.r);
     } catch (e) {
       note(`${id} pass ${n} error`, e.message);
@@ -328,15 +333,16 @@ async function main() {
     'appium:bundleId': SETTINGS,
     'appium:noReset': true,
     'appium:newCommandTimeout': 900,
-    'appium:wdaLaunchTimeout': 600000,
-    'appium:wdaConnectionTimeout': 600000,
+    'appium:wdaLaunchTimeout': 240000,
+    'appium:wdaConnectionTimeout': 240000,
     'appium:includeSafariInWebviews': true,
     'appium:webviewConnectTimeout': 15000,
     'appium:shouldTerminateApp': false,
   };
-  for (let i = 1; i <= 3 && !SID; i++) {
+  for (let i = 1; i <= 2 && !SID; i++) {
     try {
-      SID = (await http('POST', '/session', { capabilities: { alwaysMatch: caps } })).sessionId;
+      note(`creating session (attempt ${i})`);
+      SID = (await http('POST', '/session', { capabilities: { alwaysMatch: caps } }, 420000)).sessionId;
     } catch (e) {
       note(`session attempt ${i} failed`, e.message);
       await sleep(5000);
@@ -355,8 +361,12 @@ async function main() {
       layoutResults.push({ layout, screenshot: null, defaultsChanged: [`FAILED: ${e.message}`] });
       continue;
     }
-    for (const page of PAGES) results.push(await scenario(layout, page));
-    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ layoutResults, results }, null, 2));
+    for (const page of PAGES) {
+      results.push(await scenario(layout, page));
+      fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ layoutResults, results }, null, 2));
+      fs.writeFileSync(path.join(OUT, 'index.html'), report({ device: process.env.DEVICE, runtime: process.env.RUNTIME, run: 'partial' }, results));
+      fs.writeFileSync(path.join(OUT, 'run.log'), logLines.join('\n'));
+    }
   }
   const meta = {
     device: process.env.DEVICE,
