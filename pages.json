@@ -1,0 +1,6 @@
+[
+  { "id": "sbsa", "label": "SBSA landing copy (exact prod HTML) framing sbtravel.nuitee.link", "url": "http://localhost:8080/sbsa.html" },
+  { "id": "b2c-live", "label": "www.travelstart.co.za/accommodation (live)", "url": "https://www.travelstart.co.za/accommodation" },
+  { "id": "b2c-nofix", "label": "b2c accommodation copy, 100vh (no fix)", "url": "http://localhost:8080/b2c-nofix.html" },
+  { "id": "b2c-fix", "label": "b2c accommodation copy, 100dvh (fix)", "url": "http://localhost:8080/b2c-fix.html" }
+]

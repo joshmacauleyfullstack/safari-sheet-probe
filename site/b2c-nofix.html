@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#35C0F0">
+<title>Accommodation NO FIX</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; font-family: -apple-system, Helvetica, Arial, sans-serif; }
+  /* Stand-in for app-header: measured 60px tall with the frame starting at 64px on prod. */
+  .hdr { height: 60px; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between;
+         padding: 0 12px; box-shadow: 0 2px 4px rgba(0,0,0,.15); box-sizing: border-box; }
+  .hdr img { height: 26px; }
+  .tag { font: 600 11px/1.2 monospace; text-align: right; color: #fff; padding: 3px 6px; border-radius: 4px; }
+  .tag.nofix { background: #d32f2f; } .tag.fix { background: #2e7d32; }
+  .probe { position: absolute; top: 0; left: -10px; width: 1px; visibility: hidden; pointer-events: none; }
+  /* ===== copied from accommodation-page.component.scss ===== */
+  .accommodation-frame { display: block; width: 100%; height: calc(100vh - 80px); min-height: 480px; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div class="hdr">
+  <img src="https://cdn1.travelstart.com/assets/images/travelstart-new-brand-logo.svg" alt="travelstart">
+  <div class="tag nofix" id="tag">NO FIX</div>
+</div>
+<div class="accommodation-frame">
+  <iframe src="https://hotels.travelstart.co.za/"
+    sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
+    allow="payment" referrerpolicy="strict-origin-when-cross-origin" title="Travelstart Accommodation"></iframe>
+</div>
+<div class="probe" id="p-vh" style="height:100vh"></div>
+<div class="probe" id="p-dvh" style="height:100dvh"></div>
+<div class="probe" id="p-svh" style="height:100svh"></div>
+<div class="probe" id="p-lvh" style="height:100lvh"></div>
+<script>
+  function readout() {
+    var h = function (id) { return document.getElementById(id).offsetHeight; };
+    var fr = document.querySelector('.accommodation-frame').getBoundingClientRect();
+    var vis = window.visualViewport ? Math.round(visualViewport.height) : innerHeight;
+    document.getElementById('tag').innerHTML = 'NO FIX &middot; screen ' + vis + '<br>vh ' + h('p-vh') + ' dvh ' + h('p-dvh') +
+      ' svh ' + h('p-svh') + ' lvh ' + h('p-lvh') + '<br>frame bottom ' + Math.round(fr.bottom) +
+      (fr.bottom > vis ? ' (' + Math.round(fr.bottom - vis) + 'px below)' : ' (fits)');
+  }
+  addEventListener('load', readout); addEventListener('resize', readout);
+  if (window.visualViewport) visualViewport.addEventListener('resize', readout);
+  setInterval(readout, 1000);
+</script>
+</body>
+</html>

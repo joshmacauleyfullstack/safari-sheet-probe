@@ -1,0 +1,76 @@
+name: probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Simulator device type
+        default: iPhone 17
+      layouts:
+        description: Safari tab layouts to test (Settings > Apps > Safari > Tabs)
+        default: Bottom,Compact
+      pages:
+        description: Page ids from pages.json (empty = all)
+        default: ''
+  push:
+    branches: [main]
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      DEVICE: ${{ inputs.device || 'iPhone 17' }}
+      LAYOUTS: ${{ inputs.layouts || 'Bottom,Compact' }}
+      PAGES: ${{ inputs.pages }}
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Boot simulator
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)['runtimes'] if r['platform'] == 'iOS' and r['version'].startswith('26') and r['isAvailable']]
+          rs.sort(key=lambda r: [int(p) for p in r['version'].split('.')])
+          print(rs[-1]['identifier'])")
+          UDID=$(xcrun simctl create probe "$DEVICE" "$RUNTIME")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          echo "RUNTIME=$RUNTIME" >> "$GITHUB_ENV"
+          echo "Booted $DEVICE on $RUNTIME ($UDID)"
+
+      - name: Install Appium
+        run: |
+          npm install -g appium@3
+          appium driver install xcuitest
+          appium --version
+          appium driver list --installed
+
+      - name: Run probe
+        run: |
+          mkdir -p "$OUT"
+          (cd site && python3 -m http.server 8080 > "$OUT/http.log" 2>&1 &)
+          appium --log "$OUT/appium.log" --log-level info > /dev/null 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
+          node run.mjs
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: out/
+          retention-days: 30
